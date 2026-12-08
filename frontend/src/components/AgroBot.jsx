@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { MessageSquare, Send, Bot, User, Sparkles, RefreshCw, Leaf } from 'lucide-react';
+import { API_BASE_URL } from '../config';
 
 export default function AgroBot({ activeContext, selectedLanguage }) {
   const [messages, setMessages] = useState([
@@ -46,7 +47,7 @@ export default function AgroBot({ activeContext, selectedLanguage }) {
 
     try {
       
-      const res = await fetch('http://127.0.0.1:8000/api/agri-chat', {
+      const res = await fetch(`${API_BASE_URL}/api/agri-chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

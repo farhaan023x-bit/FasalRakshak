@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { CloudRain, Wind, Thermometer, Droplets, ShieldCheck, AlertTriangle, MapPin } from 'lucide-react';
+import { API_BASE_URL } from '../config';
 
 export default function WeatherBanner({ location, onLocationChange }) {
   const [weatherData, setWeatherData] = useState(null);
@@ -12,7 +13,7 @@ export default function WeatherBanner({ location, onLocationChange }) {
   const fetchWeather = async (loc) => {
     setLoading(true);
     try {
-      const response = await fetch(`http://127.0.0.1:8000/api/weather?location=${encodeURIComponent(loc)}`);
+      const response = await fetch(`${API_BASE_URL}/api/weather?location=${encodeURIComponent(loc)}`);
       const data = await response.json();
       setWeatherData(data);
     } catch (err) {

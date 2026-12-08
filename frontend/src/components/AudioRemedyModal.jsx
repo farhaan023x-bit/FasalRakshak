@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Volume2, VolumeX, Pause, Play, CheckCircle, X, Sparkles, AlertCircle } from 'lucide-react';
+import { API_BASE_URL, resolveAudioSrc } from '../config';
 
 export default function AudioRemedyModal({ isOpen, onClose, diseaseResult, selectedLanguage, voiceScript }) {
   const [playbackState, setPlaybackState] = useState('idle'); // 'idle', 'playing', 'paused'
@@ -50,14 +51,15 @@ export default function AudioRemedyModal({ isOpen, onClose, diseaseResult, selec
 
     setLoadingAudio(true);
     try {
-      const res = await fetch('http://127.0.0.1:8000/api/inworld-voice', {
+      const res = await fetch(`${API_BASE_URL}/api/inworld-voice`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: textToSpeak, language: selectedLanguage })
       });
       const data = await res.json();
-      if (data.has_audio && data.audio_url) {
-        const audio = new Audio(`http://127.0.0.1:8000${data.audio_url}`);
+      const audioSrc = resolveAudioSrc(data);
+      if (data.has_audio && audioSrc) {
+        const audio = new Audio(audioSrc);
         audioRef.current = audio;
         audio.onplay = () => setPlaybackState('playing');
         audio.onpause = () => {

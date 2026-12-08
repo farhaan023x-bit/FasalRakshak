@@ -21,6 +21,7 @@ import google.generativeai as genai
 
 from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -46,16 +47,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Mount audio asset directory as static files
-audio_dir = config.ASSETS_DIR / "inworld_audio"
-audio_dir.mkdir(parents=True, exist_ok=True)
-
-app.mount("/static/audio", StaticFiles(directory=str(audio_dir)), name="audio")
-
 # Global ML models & services
 predictor = DiseasePredictor(model_path=config.MODEL_SAVE_PATH)
 advisory_engine = FarmerAdvisoryEngine()
 inworld_voice_engine = InworldVoiceEngine()
+
+# Mount audio asset directory using the writable cache dir selected by InworldVoiceEngine
+app.mount("/static/audio", StaticFiles(directory=str(inworld_voice_engine.cache_dir)), name="audio")
 
 
 @app.post("/api/reload-model")
@@ -78,13 +76,28 @@ class AgroBotChatRequest(BaseModel):
     history: Optional[List[Dict[str, str]]] = []
 
 
-@app.get("/")
-def read_root():
+@app.get("/api/health")
+def health_check():
     return {
         "status": "online",
         "project": "FasalRakshak AI",
         "sdg_alignment": ["SDG 2: Zero Hunger", "SDG 13: Climate Action", "SDG 15: Life on Land"]
     }
+
+
+def _resolve_frontend_dist() -> Optional[Path]:
+    for candidate in [config.BASE_DIR / "frontend_dist", config.BASE_DIR / "frontend" / "dist"]:
+        if (candidate / "index.html").exists():
+            return candidate
+    return None
+
+
+@app.get("/")
+def read_root():
+    dist_dir = _resolve_frontend_dist()
+    if dist_dir is not None:
+        return FileResponse(dist_dir / "index.html")
+    return health_check()
 
 
 @app.get("/api/weather")
@@ -346,13 +359,13 @@ def agri_chat(req: AgriChatRequest):
     if gemini_api_key and gemini_api_key != "DUMMY_KEY":
         try:
             import socket
-            socket.create_connection(("8.8.8.8", 53), timeout=1.0)
-            has_internet = True
+            with socket.create_connection(("8.8.8.8", 53), timeout=1.0):
+                has_internet = True
         except OSError:
             has_internet = False
 
     if has_internet:
-        candidate_models = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-flash-latest"]
+        candidate_models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"]
         for model_name in candidate_models:
             try:
                 model = genai.GenerativeModel(
@@ -388,6 +401,22 @@ def agri_chat(req: AgriChatRequest):
     }
 
 
+_frontend_dist = _resolve_frontend_dist()
+if _frontend_dist is not None:
+    if (_frontend_dist / "assets").exists():
+        app.mount("/assets", StaticFiles(directory=str(_frontend_dist / "assets")), name="frontend-assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_spa(full_path: str):
+        if full_path.startswith(("api/", "static/")):
+            raise HTTPException(status_code=404, detail="Not found")
+        candidate = _frontend_dist / full_path
+        if full_path and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(_frontend_dist / "index.html")
+
+
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    port = int(os.getenv("PORT", "8000"))
+    uvicorn.run(app, host="0.0.0.0", port=port)

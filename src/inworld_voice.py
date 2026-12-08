@@ -8,6 +8,7 @@ import os
 import hashlib
 import json
 import base64
+import tempfile
 from pathlib import Path
 import requests
 from io import BytesIO
@@ -61,8 +62,24 @@ class InworldVoiceEngine:
     """
 
     def __init__(self):
-        self.cache_dir = config.ASSETS_DIR / "inworld_audio"
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        preferred_dir = config.ASSETS_DIR / "inworld_audio"
+        try:
+            preferred_dir.mkdir(parents=True, exist_ok=True)
+            probe = preferred_dir / ".write_test"
+            probe.touch()
+            probe.unlink()
+            self.cache_dir = preferred_dir
+        except OSError:
+            self.cache_dir = Path(tempfile.gettempdir()) / "fasal_rakshak_audio"
+            self.cache_dir.mkdir(parents=True, exist_ok=True)
+
+    @staticmethod
+    def _to_data_url(audio_bytes: bytes, mime_type: str) -> str:
+        return f"data:{mime_type};base64,{base64.b64encode(audio_bytes).decode('utf-8')}"
+
+    @classmethod
+    def _file_to_data_url(cls, file_path: Path, mime_type: str) -> str:
+        return cls._to_data_url(file_path.read_bytes(), mime_type)
 
     def synthesize_speech(self, text: str, language: str = "Hindi") -> Dict[str, Any]:
         """
@@ -82,6 +99,7 @@ class InworldVoiceEngine:
             return {
                 "source": "Sarvam AI Neural Voice (Cached)",
                 "audio_file": str(sarvam_cache_file),
+                "audio_data_url": self._file_to_data_url(sarvam_cache_file, "audio/wav"),
                 "has_audio": True,
                 "text": clean_text
             }
@@ -118,6 +136,7 @@ class InworldVoiceEngine:
                         return {
                             "source": "Sarvam AI Neural Voice",
                             "audio_file": str(sarvam_cache_file),
+                            "audio_data_url": self._to_data_url(audio_bytes, "audio/wav"),
                             "has_audio": True,
                             "text": clean_text
                         }
@@ -134,6 +153,7 @@ class InworldVoiceEngine:
             return {
                 "source": "gTTS Fallback (Cached)",
                 "audio_file": str(gtts_cache_file),
+                "audio_data_url": self._file_to_data_url(gtts_cache_file, "audio/mpeg"),
                 "has_audio": True,
                 "text": clean_text
             }
@@ -147,6 +167,7 @@ class InworldVoiceEngine:
             return {
                 "source": "gTTS Fallback Voice",
                 "audio_file": str(gtts_cache_file),
+                "audio_data_url": self._file_to_data_url(gtts_cache_file, "audio/mpeg"),
                 "has_audio": True,
                 "text": clean_text
             }

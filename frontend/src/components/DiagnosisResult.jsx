@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { AlertOctagon, CheckCircle2, Cpu, FileText, Leaf, FlaskConical, Shield, Volume2, VolumeX, Play, Pause, Square, MessageSquare, ArrowRight } from 'lucide-react';
+import { API_BASE_URL, resolveAudioSrc } from '../config';
 
 export default function DiagnosisResult({ result, selectedLanguage, onGoToAgroBot }) {
   const [playbackState, setPlaybackState] = useState('idle'); // 'idle', 'playing', 'paused'
@@ -79,15 +80,16 @@ export default function DiagnosisResult({ result, selectedLanguage, onGoToAgroBo
 
     setLoadingAudio(true);
     try {
-      const res = await fetch('http://127.0.0.1:8000/api/inworld-voice', {
+      const res = await fetch(`${API_BASE_URL}/api/inworld-voice`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: scriptText, language: selectedLanguage })
       });
       const data = await res.json();
+      const audioSrc = resolveAudioSrc(data);
       
-      if (data.has_audio && data.audio_url) {
-        const audio = new Audio(`http://127.0.0.1:8000${data.audio_url}`);
+      if (data.has_audio && audioSrc) {
+        const audio = new Audio(audioSrc);
         audioRef.current = audio;
 
         audio.onplay = () => {
@@ -115,7 +117,7 @@ export default function DiagnosisResult({ result, selectedLanguage, onGoToAgroBo
       }
     } catch (e) {
       console.warn("Voice endpoint error:", e);
-      alert("Voice engine offline. Please ensure FastAPI server is running on port 8000.");
+      alert("Voice engine offline. Please ensure the backend server is reachable.");
     } finally {
       setLoadingAudio(false);
     }

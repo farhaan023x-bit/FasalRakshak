@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { BookOpen, Sparkles, CheckCircle } from 'lucide-react';
+import { API_BASE_URL } from '../config';
 
 export default function EarthAllyGallery({ onSelectSample }) {
   const [samples, setSamples] = useState([]);
@@ -11,7 +12,7 @@ export default function EarthAllyGallery({ onSelectSample }) {
 
   const fetchSamples = async () => {
     try {
-      const res = await fetch('http://127.0.0.1:8000/api/samples');
+      const res = await fetch(`${API_BASE_URL}/api/samples`);
       const data = await res.json();
       setSamples(data.samples || []);
     } catch (err) {
@@ -55,7 +56,7 @@ export default function EarthAllyGallery({ onSelectSample }) {
               onClick={() => onSelectSample(img.rel_path, img.url)}
             >
               <img
-                src={`http://127.0.0.1:8000${img.url}`}
+                src={`${API_BASE_URL}${img.url}`}
                 alt={category.disease}
                 style={{ width: '100%', height: '180px', objectFit: 'cover', borderRadius: '10px', marginBottom: '12px' }}
               />

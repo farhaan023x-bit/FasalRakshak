@@ -13,9 +13,12 @@ MODELS_DIR = BASE_DIR / "models"
 SRC_DIR = BASE_DIR / "src"
 ASSETS_DIR = BASE_DIR / "assets"
 
-# Ensure essential directories exist
+# Ensure essential directories exist when filesystem is writable
 for folder in [DATA_DIR, MODELS_DIR, SRC_DIR, ASSETS_DIR]:
-    folder.mkdir(parents=True, exist_ok=True)
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
 
 # Image & Model Configurations
 IMAGE_SIZE = (380, 380)

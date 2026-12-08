@@ -8,13 +8,22 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from PIL import Image
-import matplotlib.cm as cm
 from pathlib import Path
 import sys
 
 sys.path.append(str(Path(__file__).resolve().parent.parent))
 import config
 from src.dataset import VAL_TRANSFORMS
+
+
+def _apply_jet_colormap(heatmap: np.ndarray) -> np.ndarray:
+    """Pure-NumPy Jet colormap mapping values in [0, 1] to uint8 RGB."""
+    x = np.clip(heatmap, 0.0, 1.0)
+    r = np.clip(1.5 - np.abs(4.0 * x - 3.0), 0.0, 1.0)
+    g = np.clip(1.5 - np.abs(4.0 * x - 2.0), 0.0, 1.0)
+    b = np.clip(1.5 - np.abs(4.0 * x - 1.0), 0.0, 1.0)
+    rgb = np.stack([r, g, b], axis=-1)
+    return np.uint8(255 * rgb)
 
 
 class GradCAM:
@@ -56,18 +65,23 @@ class GradCAM:
 
         # Backward pass on target score
         target_score = output[0, target_class_idx]
-        target_score.backward(retain_graph=True)
+        target_score.backward()
 
         # Global Average Pooling of gradients
         pooled_gradients = torch.mean(self.gradients, dim=[0, 2, 3])
 
         # Weight the channels by corresponding gradients
-        activations = self.activations[0]
+        activations = self.activations[0].detach().clone()
         for i in range(activations.size(0)):
             activations[i, :, :] *= pooled_gradients[i]
 
         # Heatmap is the channel-wise mean of weighted activations
-        heatmap = torch.mean(activations, dim=0).squeeze().cpu().detach().numpy()
+        heatmap = torch.mean(activations, dim=0).squeeze().cpu().numpy()
+
+        # Release retained tensors immediately to keep memory usage low
+        self.activations = None
+        self.gradients = None
+        self.model.zero_grad(set_to_none=True)
         
         # Apply ReLU to retain only positive influences
         heatmap = np.maximum(heatmap, 0)
@@ -89,14 +103,7 @@ class GradCAM:
         heatmap_resized = np.array(heatmap_img) / 255.0
 
         # Apply Jet colormap (Red = high influence, Blue = low influence)
-        try:
-            import matplotlib.pyplot as plt
-            colormap = plt.get_cmap("jet")
-        except Exception:
-            import matplotlib
-            colormap = matplotlib.colormaps["jet"]
-        colored_heatmap = colormap(heatmap_resized)[:, :, :3]  # RGB
-        colored_heatmap_uint8 = np.uint8(255 * colored_heatmap)
+        colored_heatmap_uint8 = _apply_jet_colormap(heatmap_resized)
 
         # Superimpose onto original RGB image
         orig_array = np.array(original_image.convert("RGB"))
